@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b2d">
+  <title>Grand Prix de Noël — Pronostics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="snow snow-a"></div><div class="snow snow-b"></div>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="eyebrow">ÉDITION SPÉCIALE · NOËL 2026</div>
+      <h1>GRAND PRIX<br><span>DE NOËL</span></h1>
+      <p class="hero-sub">13 pilotes · 2 courses · 6 places sur le podium</p>
+      <div class="hero-stats">
+        <div><b id="stat-predictions">—</b><small>pronostics enregistrés</small></div>
+        <div><b>02</b><small>courses</small></div>
+        <div><b>13</b><small>pilotes</small></div>
+      </div>
+    </div>
+    <div class="hero-kart" aria-hidden="true">🏎️</div>
+    <div class="hero-tree" aria-hidden="true">🎄</div>
+  </header>
+
+  <main class="container">
+    <section id="setup-panel" class="panel setup-panel">
+      <div class="section-heading"><span class="icon">🔐</span><div><h2>Accéder aux pronostics</h2><p>Entre le code commun communiqué par l'organisateur.</p></div></div>
+      <form id="access-form" class="access-form">
+        <label for="access-code">Code du groupe</label>
+        <div class="input-row"><input id="access-code" type="password" placeholder="Code d'accès" required autocomplete="current-password"><button class="btn btn-primary" type="submit">Entrer</button></div>
+        <p id="setup-message" class="message" role="status"></p>
+      </form>
+      <details class="config-help">
+        <summary>Configuration de l'hébergement (organisateur)</summary>
+        <p>Renseigne l'URL et la clé publique (anon/publishable) de ton projet Supabase dans <code>config.js</code>. Ne mets jamais la clé <strong>service_role</strong> dans le site.</p>
+      </details>
+    </section>
+
+    <section id="app-panel" hidden>
+      <div class="topbar">
+        <div><span class="live-dot"></span><span id="connection-status">Connecté</span></div>
+        <button id="refresh-btn" class="btn btn-ghost btn-small" type="button">↻ Actualiser</button>
+      </div>
+      <nav class="tabs" aria-label="Navigation principale">
+        <button class="tab active" data-tab="pronostics">🎯 Pronostiquer</button>
+        <button class="tab" data-tab="recap">📋 Les pronostics</button>
+        <button class="tab" data-tab="classement">🏆 Classement</button>
+        <button class="tab" data-tab="admin">⚙️ Organisateur</button>
+      </nav>
+
+      <section id="tab-pronostics" class="tab-content">
+        <div class="panel">
+          <div class="section-heading"><span class="icon">🎟️</span><div><h2>Mon pronostic</h2><p>Choisis les trois pilotes dans l'ordre d'arrivée.</p></div></div>
+          <label for="bettor">Qui es-tu ?</label>
+          <select id="bettor"><option value="">Sélectionner ton prénom</option></select>
+          <div class="course-switch">
+            <button class="course-btn active" data-course="1">COURSE 1</button>
+            <button class="course-btn" data-course="2">COURSE 2</button>
+          </div>
+          <div class="podium-labels"><span>🥇 1er</span><span>🥈 2e</span><span>🥉 3e</span></div>
+          <div class="podium-selects">
+            <div><label for="first">1ère place</label><select id="first"><option value="">Choisir un pilote</option></select></div>
+            <div><label for="second">2e place</label><select id="second"><option value="">Choisir un pilote</option></select></div>
+            <div><label for="third">3e place</label><select id="third"><option value="">Choisir un pilote</option></select></div>
+          </div>
+          <p id="prediction-status" class="message" role="status"></p>
+          <button id="save-prediction" class="btn btn-primary btn-wide" type="button">Enregistrer mon pronostic</button>
+          <p class="hint">Tu peux modifier ton pronostic tant que l'organisateur n'a pas verrouillé la course.</p>
+        </div>
+        <div class="panel">
+          <div class="section-heading"><span class="icon">🏁</span><div><h2>Les pilotes au départ</h2><p>La grille officielle du Grand Prix de Noël.</p></div></div>
+          <div id="roster" class="roster"></div>
+        </div>
+      </section>
+
+      <section id="tab-recap" class="tab-content" hidden>
+        <div class="panel">
+          <div class="section-heading"><span class="icon">📋</span><div><h2>Tous les pronostics</h2><p>Les choix enregistrés par chaque participant.</p></div></div>
+          <div class="course-switch">
+            <button class="course-btn active recap-course" data-course="1">COURSE 1</button>
+            <button class="course-btn recap-course" data-course="2">COURSE 2</button>
+          </div>
+          <div id="recap-list"></div>
+        </div>
+      </section>
+
+      <section id="tab-classement" class="tab-content" hidden>
+        <div class="panel">
+          <div class="section-heading"><span class="icon">🏆</span><div><h2>Classement des pronostiqueurs</h2><p>Le classement général cumule les deux courses.</p></div></div>
+          <div class="scoring-note"><strong>Barème :</strong> 10 points pour une position exacte · 3 points si le pilote est sur le podium mais à une autre place · 0 sinon.</div>
+          <div id="leaderboard"></div>
+        </div>
+      </section>
+
+      <section id="tab-admin" class="tab-content" hidden>
+        <div class="panel">
+          <div class="section-heading"><span class="icon">🔑</span><div><h2>Espace organisateur</h2><p>Réservé à la personne qui gère les courses.</p></div></div>
+          <div id="admin-login">
+            <label for="admin-code">Code administrateur</label>
+            <div class="input-row"><input id="admin-code" type="password" placeholder="Code administrateur"><button id="admin-enter" class="btn btn-primary" type="button">Déverrouiller</button></div>
+            <p id="admin-message" class="message" role="status"></p>
+          </div>
+          <div id="admin-tools" hidden>
+            <div class="admin-course">
+              <h3>Course 1</h3>
+              <div class="podium-selects">
+                <div><label>1er</label><select id="result-1-first"></select></div>
+                <div><label>2e</label><select id="result-1-second"></select></div>
+                <div><label>3e</label><select id="result-1-third"></select></div>
+              </div>
+              <div class="admin-actions"><button class="btn btn-primary save-result" data-course="1" type="button">Enregistrer le résultat</button><button class="btn btn-danger lock-course" data-course="1" type="button">Verrouiller la course</button></div>
+              <p id="admin-status-1" class="message"></p>
+            </div>
+            <div class="admin-course">
+              <h3>Course 2</h3>
+              <div class="podium-selects">
+                <div><label>1er</label><select id="result-2-first"></select></div>
+                <div><label>2e</label><select id="result-2-second"></select></div>
+                <div><label>3e</label><select id="result-2-third"></select></div>
+              </div>
+              <div class="admin-actions"><button class="btn btn-primary save-result" data-course="2" type="button">Enregistrer le résultat</button><button class="btn btn-danger lock-course" data-course="2" type="button">Verrouiller la course</button></div>
+              <p id="admin-status-2" class="message"></p>
+            </div>
+            <button id="admin-logout" class="btn btn-ghost" type="button">Quitter le mode organisateur</button>
+          </div>
+        </div>
+      </section>
+      <footer><span>🎄 Grand Prix de Noël 2026</span><span>Pronostics fictifs · 100 % bonne humeur</span></footer>
+    </section>
+  </main>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
