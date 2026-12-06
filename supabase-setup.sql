@@ -21,7 +21,7 @@ drop policy if exists "no direct access" on public.gp_state;
 
 -- Initialisation : remplace les codes avant d'exécuter.
 insert into public.gp_state (id, group_code_hash, admin_code_hash)
-values (1, crypt('NOEL2026', gen_salt('bf')), crypt('ADMIN-CHANGE-MOI', gen_salt('bf')))
+values (1, crypt('Karting2026', gen_salt('bf')), crypt('ADMIN-cé-m0a', gen_salt('bf')))
 on conflict (id) do nothing;
 
 create or replace function public.gp_get_state(p_access_code text)
