@@ -1,38 +1,33 @@
-# Grand Prix de Noël — Pronostics
-
-## Contenu
-- `index.html`, `style.css`, `app.js` : site web
-- `config.js` : configuration Supabase
-- `supabase-setup.sql` : création de la nouvelle base simplifiée
-
-## 1. Préparer Supabase
-1. Ouvre le projet Supabase existant.
-2. Va dans **SQL Editor** puis **New query**.
-3. Ouvre `supabase-setup.sql`.
-4. Avant exécution, remplace `NOEL2026-CHANGE-MOI` par un code administrateur personnel.
-5. Exécute le script.
-
-**Attention :** ce script supprime les anciennes tables GP (`gp_participants`, `gp_predictions`, `gp_results`, `gp_config`) et les anciennes fonctions indiquées. Il repart à zéro. Il ne supprime pas les autres tables de ton projet.
-
-## 2. Configurer le site
-Dans `config.js`, remplace :
-- `https://TON-PROJET.supabase.co` par l'URL de ton projet Supabase ;
-- `COLLE_ICI_TA_CLE_ANON` par la clé `anon` / `publishable` publique de Supabase.
-
-Ne mets jamais une clé `service_role` dans le site.
-
-## 3. Publier sur GitHub Pages
-1. Remplace les anciens fichiers du dépôt par ceux du ZIP.
-2. Enregistre `config.js` avec tes vraies valeurs.
-3. Fais Commit puis Push dans GitHub Desktop.
-4. Attends le déploiement GitHub Pages puis ouvre le site.
+# Pronostics Karting de Noël — édition 2026
 
 ## Fonctionnement
-- Les visiteurs saisissent leur prénom.
-- Si le prénom existe, ils peuvent reprendre la première participation correspondante ou créer une nouvelle participation avec le même prénom.
-- Chaque participation peut enregistrer un podium pour chacune des deux courses.
-- Le classement est calculé automatiquement : 10 points pour la position exacte, 3 points si le pilote est sur le podium à une autre place.
-- Le bouton Administration demande le code configuré dans le SQL. Le code est vérifié côté serveur à chaque enregistrement des résultats.
+- Les 13 pilotes sont une liste fixe : Mathieu, Maëlle, Florian, Axel, Fanny, Didier, Marine, François, Milan, Brice, Énora, Céline et Renald.
+- Les joueurs de pronostics sont indépendants : toute personne peut s'inscrire, même si elle ne participe pas aux courses.
+- Deux pronostics de podium sont demandés.
+- Barème par course : 10 points pour le pilote à la bonne place, 3 points si le pilote est sur le podium mais à une autre place, 0 sinon.
+- Le classement trie les joueurs sur le total des points des deux courses.
+- Les résultats officiels sont affichés séparément comme référence.
+- Clôture et modification des votes : vendredi 18 décembre 2026 à 23h59 (heure de Paris).
+- L'administration permet de saisir et corriger les podiums officiels.
 
-## Limites à connaître
-Le site n'utilise pas de compte personnel : une personne qui connaît l'identifiant d'une participation peut techniquement tenter de la modifier. Le système est adapté à un jeu privé sans enjeu financier, pas à un scrutin sécurisé.
+## Installation
+1. Ouvre `supabase-setup.sql` dans le SQL Editor de ton projet Supabase et exécute-le.
+2. Dans `config.js`, vérifie l'URL du projet et remplace `COLLE_ICI_TA_CLE_ANON` par la clé publique anon/publishable de Supabase.
+3. Déploie les fichiers `index.html`, `style.css`, `app.js` et `config.js` sur GitHub Pages.
+4. Ouvre le site et teste une inscription, deux pronostics, le classement et l'administration.
+
+## Code administrateur
+Code temporaire : `NOEL2026-CHANGE-MOI`.
+Change-le après l'installation en remplaçant le hash dans `gp_settings` par un hash calculé dans Supabase, par exemple :
+```sql
+update public.gp_settings
+set setting_value = crypt('TON_NOUVEAU_CODE', gen_salt('bf'))
+where setting_key = 'admin_password_hash';
+```
+Ne mets jamais de clé `service_role` dans `config.js`.
+
+## Important : accès à la modification des votes
+Le parcours demandé utilise le prénom seul pour retrouver une participation. C'est pratique pour un jeu privé, mais ce n'est pas une authentification : quelqu'un qui connaît le prénom d'un autre joueur peut sélectionner sa participation et modifier ses pronostics. Pour une protection réelle, il faudrait ajouter un code personnel remis à chaque joueur après son inscription. Si plusieurs participations ont le même prénom, le site affiche les participations correspondantes afin de choisir laquelle retrouver.
+
+## Note de sécurité
+Les tables ne sont pas accessibles directement depuis le navigateur ; les opérations passent par des fonctions SQL. Cependant, le mode de récupération par prénom seul reste volontairement peu sécurisé, comme décrit ci-dessus.

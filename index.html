@@ -3,80 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
-  <title>Grand Prix de Noël — Pronostics</title>
+  <meta name="theme-color" content="#10141c">
+  <title>Pronostics Karting de Noël</title>
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="config.js"></script>
-  <script defer src="app.js"></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="flag">🏁</span><div><strong>GRAND PRIX DE NOËL</strong><small>Pronostics karting</small></div></div>
-    <button id="admin-open" class="button button-quiet" type="button">Administration</button>
+    <a class="brand" href="#" data-page="home"><span class="brand-mark">🏁</span><span>GRAND PRIX <b>DE NOËL</b></span></a>
+    <button class="menu-toggle" id="menuToggle" aria-label="Ouvrir le menu">☰</button>
   </header>
+  <nav class="menu" id="menu">
+    <button data-page="leaderboard">Classement</button>
+    <button data-page="edit">Je change mon vote</button>
+    <button data-page="admin">Administration</button>
+  </nav>
 
-  <main class="shell">
+  <main id="app" class="main">
     <section class="hero">
-      <p class="eyebrow">ÉDITION 2026</p>
-      <h1>À vos pronostics.</h1>
-      <p>Choisis les trois pilotes qui monteront sur le podium de chacune des deux courses.</p>
-    </section>
-
-    <section id="notice" class="notice hidden" role="status"></section>
-
-    <section id="home-panel" class="panel">
-      <h2>Qui joue ?</h2>
-      <p class="muted">Entre ton prénom pour retrouver tes pronostics ou créer une participation.</p>
-      <form id="name-form" class="stack">
-        <label for="first-name">Ton prénom</label>
-        <input id="first-name" maxlength="40" autocomplete="given-name" placeholder="Ex. Mathieu" required>
-        <button class="button button-primary" type="submit">Continuer</button>
+      <div class="eyebrow">ÉDITION 2026 · COURSE DE NOËL</div>
+      <h1>Pronostics<br><span>Karting de Noël</span></h1>
+      <p class="intro">À toi de jouer : prédis les trois pilotes qui monteront sur le podium de chaque course.</p>
+      <form id="startForm" class="start-form">
+        <label for="playerName">Qui es-tu ?</label>
+        <input id="playerName" maxlength="40" autocomplete="given-name" placeholder="Ton prénom" required>
+        <button class="primary" type="submit">Je fais mon pronostic <span>→</span></button>
       </form>
+      <button class="secondary wide" data-page="leaderboard">Voir le classement</button>
+      <p class="deadline">Fin des votes : vendredi 18 décembre 2026 à 23h59.</p>
     </section>
-
-    <section id="duplicate-panel" class="panel hidden">
-      <h2>Ce prénom existe déjà</h2>
-      <p id="duplicate-copy" class="muted"></p>
-      <div class="actions">
-        <button id="edit-existing" class="button button-primary">Modifier ses pronostics</button>
-        <button id="create-another" class="button button-secondary">Créer un nouvel utilisateur</button>
-      </div>
+    <section class="home-note">
+      <span>🏎️</span>
+      <p>Pas besoin de participer aux courses pour jouer : tout le monde peut faire ses pronostics !</p>
     </section>
-
-    <section id="prediction-panel" class="panel hidden">
-      <div class="panel-heading">
-        <div><p class="eyebrow">PARTICIPATION</p><h2 id="participant-title">Mes pronostics</h2></div>
-        <button id="change-user" class="button button-quiet">Changer</button>
-      </div>
-      <form id="prediction-form" class="stack">
-        <div id="race-forms"></div>
-        <button class="button button-primary" type="submit">Enregistrer mes pronostics</button>
-      </form>
-      <p id="saved-at" class="muted small"></p>
-    </section>
-
-    <section class="panel">
-      <div class="panel-heading"><div><p class="eyebrow">EN DIRECT</p><h2>Classement</h2></div><button id="refresh-board" class="button button-quiet">Actualiser</button></div>
-      <div id="leaderboard" class="muted">Chargement du classement…</div>
-      <p class="muted small">Barème : 10 points pour la bonne place, 3 points si le pilote est sur le podium à une autre place.</p>
-    </section>
-
-    <section id="admin-panel" class="panel hidden">
-      <div class="panel-heading"><div><p class="eyebrow">ESPACE ORGANISATEUR</p><h2>Administration</h2></div><button id="admin-close" class="button button-quiet">Fermer</button></div>
-      <div id="admin-login" class="stack">
-        <label for="admin-code">Code administrateur</label>
-        <input id="admin-code" type="password" autocomplete="current-password" placeholder="Code admin">
-        <button id="admin-login-button" class="button button-primary">Accéder</button>
-      </div>
-      <div id="admin-content" class="hidden stack">
-        <p class="muted">Saisis le podium réel de chaque course. Les points et le classement seront recalculés automatiquement.</p>
-        <div id="result-forms"></div>
-        <button id="save-results" class="button button-primary">Enregistrer les résultats</button>
-        <p id="admin-feedback" class="muted small"></p>
-      </div>
-    </section>
-    <footer>Grand Prix de Noël · Bonne course à tous !</footer>
   </main>
+
+  <footer>GRAND PRIX DE NOËL <span>•</span> Que les meilleurs pronostics gagnent !</footer>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
