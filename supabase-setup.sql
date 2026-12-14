@@ -1,108 +1,149 @@
--- GRAND PRIX DE NOËL — Supabase
--- À coller dans Supabase > SQL Editor > New query, puis Run.
--- Remplace les deux codes ci-dessous par des codes personnels AVANT l'exécution.
--- Ne partage pas le code administrateur avec les participants.
-
+-- Grand Prix de Noël : nouvelle base simplifiée.
+-- À exécuter dans Supabase > SQL Editor sur le projet voulu.
+-- IMPORTANT : ce script supprime les anciennes tables/fonctions GP connues.
 create extension if not exists pgcrypto;
 
-create table if not exists public.gp_state (
-  id integer primary key check (id = 1),
-  group_code_hash text not null,
-  admin_code_hash text not null,
-  predictions jsonb not null default '[]'::jsonb,
-  results jsonb not null default '{}'::jsonb,
-  locked jsonb not null default '{"1":false,"2":false}'::jsonb,
-  updated_at timestamptz not null default now()
+drop function if exists public.gp_get_state(text) cascade;
+drop function if exists public.gp_save_prediction(text,text,integer,text,text,text) cascade;
+drop function if exists public.gp_admin_check(text,text) cascade;
+drop function if exists public.gp_set_result(text,integer,text,text,text) cascade;
+drop function if exists public.gp_lock_course(text,integer,boolean) cascade;
+
+drop table if exists public.gp_state cascade;
+drop table if exists public.gp_predictions cascade;
+drop table if exists public.gp_results cascade;
+drop table if exists public.gp_participants cascade;
+drop table if exists public.gp_config cascade;
+
+create table public.gp_participants (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(trim(name)) between 1 and 40),
+  created_at timestamptz not null default now()
 );
+create index gp_participants_name_idx on public.gp_participants (lower(name));
 
-alter table public.gp_state enable row level security;
-revoke all on public.gp_state from anon, authenticated;
-drop policy if exists "no direct access" on public.gp_state;
+create table public.gp_predictions (
+  participant_id uuid not null references public.gp_participants(id) on delete cascade,
+  race_no integer not null check (race_no in (1,2)),
+  first_place text not null,
+  second_place text not null,
+  third_place text not null,
+  updated_at timestamptz not null default now(),
+  primary key (participant_id,race_no),
+  check (first_place <> second_place and first_place <> third_place and second_place <> third_place)
+);
+create table public.gp_results (
+  race_no integer primary key check (race_no in (1,2)),
+  first_place text not null,
+  second_place text not null,
+  third_place text not null,
+  updated_at timestamptz not null default now(),
+  check (first_place <> second_place and first_place <> third_place and second_place <> third_place)
+);
+create table public.gp_config (
+  singleton boolean primary key default true check(singleton),
+  admin_password_hash text not null
+);
+-- Change ce code après l'installation, dans ce script, avant exécution si tu le souhaites.
+insert into public.gp_config(singleton,admin_password_hash)
+values(true, crypt('NOEL2026', gen_salt('bf')));
 
--- Initialisation : remplace les codes avant d'exécuter.
-insert into public.gp_state (id, group_code_hash, admin_code_hash)
-values (1, crypt('Karting2026', gen_salt('bf')), crypt('ADMIN-cé-m0a', gen_salt('bf')))
-on conflict (id) do nothing;
+alter table public.gp_participants enable row level security;
+alter table public.gp_predictions enable row level security;
+alter table public.gp_results enable row level security;
+alter table public.gp_config enable row level security;
+revoke all on public.gp_participants,public.gp_predictions,public.gp_results,public.gp_config from anon,authenticated;
 
-create or replace function public.gp_get_state(p_access_code text)
-returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare s public.gp_state%rowtype;
+create or replace function public.gp_list_participants()
+returns table(id uuid,name text)
+language sql security definer set search_path=public
+as $$ select p.id,p.name from public.gp_participants p order by p.created_at; $$;
+
+create or replace function public.gp_create_participant(p_name text)
+returns table(id uuid,name text)
+language plpgsql security definer set search_path=public
+as $$
+declare v_id uuid;
 begin
-  select * into s from public.gp_state where id=1;
-  if s.id is null or s.group_code_hash <> crypt(p_access_code, s.group_code_hash) then
-    raise exception 'Code du groupe incorrect';
+  if p_name is null or char_length(trim(p_name)) not between 1 and 40 then
+    raise exception 'Prénom invalide.';
   end if;
-  return jsonb_build_object('predictions',s.predictions,'results',s.results,'locked',s.locked,'updated_at',s.updated_at);
+  insert into public.gp_participants(name) values(trim(regexp_replace(p_name,'\s+',' ','g'))) returning gp_participants.id into v_id;
+  return query select p.id,p.name from public.gp_participants p where p.id=v_id;
 end; $$;
 
-create or replace function public.gp_admin_check(p_access_code text,p_admin_code text)
-returns boolean language plpgsql security definer set search_path = public, extensions as $$
-declare s public.gp_state%rowtype;
+create or replace function public.gp_get_predictions(p_participant_id uuid)
+returns table(race_no integer,first_place text,second_place text,third_place text)
+language sql security definer set search_path=public
+as $$ select p.race_no,p.first_place,p.second_place,p.third_place from public.gp_predictions p where p.participant_id=p_participant_id order by p.race_no; $$;
+
+create or replace function public.gp_save_prediction(p_participant_id uuid,p_race_no integer,p_first_place text,p_second_place text,p_third_place text)
+returns void language plpgsql security definer set search_path=public
+as $$
 begin
-  select * into s from public.gp_state where id=1;
-  if s.id is null or s.group_code_hash <> crypt(p_access_code,s.group_code_hash) or s.admin_code_hash <> crypt(p_admin_code,s.admin_code_hash) then
-    raise exception 'Code administrateur incorrect';
+  if p_race_no not in (1,2) or p_first_place is null or p_second_place is null or p_third_place is null
+     or p_first_place=p_second_place or p_first_place=p_third_place or p_second_place=p_third_place then
+    raise exception 'Podium invalide.';
   end if;
-  return true;
+  if not exists(select 1 from public.gp_participants where id=p_participant_id) then raise exception 'Participant introuvable.'; end if;
+  insert into public.gp_predictions(participant_id,race_no,first_place,second_place,third_place)
+  values(p_participant_id,p_race_no,p_first_place,p_second_place,p_third_place)
+  on conflict(participant_id,race_no) do update set first_place=excluded.first_place,second_place=excluded.second_place,third_place=excluded.third_place,updated_at=now();
 end; $$;
 
-create or replace function public.gp_save_prediction(p_access_code text,p_participant text,p_course integer,p_first text,p_second text,p_third text)
-returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare s public.gp_state%rowtype; arr jsonb; item jsonb;
+create or replace function public.gp_get_results()
+returns table(race_no integer,first_place text,second_place text,third_place text)
+language sql security definer set search_path=public
+as $$ select r.race_no,r.first_place,r.second_place,r.third_place from public.gp_results r order by r.race_no; $$;
+
+create or replace function public.gp_get_leaderboard()
+returns table(participant_name text,points integer)
+language sql security definer set search_path=public
+as $$
+  select p.name,
+    coalesce(sum(case
+      when pr.race_no is null then 0
+      else (case when pr.first_place=res.first_place then 10 when pr.first_place in (res.first_place,res.second_place,res.third_place) then 3 else 0 end)
+         + (case when pr.second_place=res.second_place then 10 when pr.second_place in (res.first_place,res.second_place,res.third_place) then 3 else 0 end)
+         + (case when pr.third_place=res.third_place then 10 when pr.third_place in (res.first_place,res.second_place,res.third_place) then 3 else 0 end)
+    end),0)::integer
+  from public.gp_participants p
+  left join public.gp_predictions pr on pr.participant_id=p.id
+  left join public.gp_results res on res.race_no=pr.race_no
+  group by p.id,p.name order by 2 desc,p.name asc;
+$$;
+
+create or replace function public.gp_admin_check(p_admin_code text)
+returns boolean language sql security definer set search_path=public
+as $$ select crypt(coalesce(p_admin_code,''),c.admin_password_hash)=c.admin_password_hash from public.gp_config c where c.singleton=true; $$;
+
+create or replace function public.gp_set_result(p_admin_code text,p_race_no integer,p_first_place text,p_second_place text,p_third_place text)
+returns void language plpgsql security definer set search_path=public
+as $$
+declare v_hash text;
 begin
-  if p_participant not in ('Mathieu','Maëlle','Florian','Axel','Fanny','Didier','Marine','François','Milan','Brice','Énora','Céline','Renald')
-    or p_course not in (1,2) or p_first=p_second or p_first=p_third or p_second=p_third then
-    raise exception 'Pronostic invalide';
-  end if;
-  select * into s from public.gp_state where id=1 for update;
-  if s.group_code_hash <> crypt(p_access_code,s.group_code_hash) then raise exception 'Code du groupe incorrect'; end if;
-  if coalesce((s.locked->>p_course::text)::boolean,false) then raise exception 'Cette course est verrouillée'; end if;
-  arr := coalesce(s.predictions,'[]'::jsonb);
-  select coalesce(jsonb_agg(x),'[]'::jsonb) into arr from jsonb_array_elements(arr) x
-    where not (x->>'participant'=p_participant and (x->>'course')::integer=p_course);
-  item := jsonb_build_object('participant',p_participant,'course',p_course,'first',p_first,'second',p_second,'third',p_third);
-  arr := arr || jsonb_build_array(item);
-  update public.gp_state set predictions=arr,updated_at=now() where id=1;
-  return item;
+  select admin_password_hash into v_hash from public.gp_config where singleton=true;
+  if v_hash is null or crypt(coalesce(p_admin_code,''),v_hash)<>v_hash then raise exception 'Code administrateur incorrect.'; end if;
+  if p_race_no not in (1,2) or p_first_place is null or p_second_place is null or p_third_place is null
+     or p_first_place=p_second_place or p_first_place=p_third_place or p_second_place=p_third_place then raise exception 'Podium invalide.'; end if;
+  insert into public.gp_results(race_no,first_place,second_place,third_place)
+  values(p_race_no,p_first_place,p_second_place,p_third_place)
+  on conflict(race_no) do update set first_place=excluded.first_place,second_place=excluded.second_place,third_place=excluded.third_place,updated_at=now();
 end; $$;
 
-create or replace function public.gp_set_result(p_access_code text,p_admin_code text,p_course integer,p_first text,p_second text,p_third text)
-returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare s public.gp_state%rowtype; r jsonb;
-begin
-  if p_course not in (1,2) or p_first=p_second or p_first=p_third or p_second=p_third then raise exception 'Résultat invalide'; end if;
-  select * into s from public.gp_state where id=1 for update;
-  if s.group_code_hash <> crypt(p_access_code,s.group_code_hash) or s.admin_code_hash <> crypt(p_admin_code,s.admin_code_hash) then raise exception 'Accès administrateur refusé'; end if;
-  if coalesce((s.locked->>p_course::text)::boolean,false) then raise exception 'Course déjà verrouillée'; end if;
-  r:=jsonb_build_object('first',p_first,'second',p_second,'third',p_third);
-  update public.gp_state set results=jsonb_set(coalesce(results,'{}'::jsonb),array[p_course::text],r,true),updated_at=now() where id=1;
-  return r;
-end; $$;
-
-create or replace function public.gp_lock_course(p_access_code text,p_admin_code text,p_course integer)
-returns boolean language plpgsql security definer set search_path = public, extensions as $$
-declare s public.gp_state%rowtype;
-begin
-  if p_course not in (1,2) then raise exception 'Course invalide'; end if;
-  select * into s from public.gp_state where id=1 for update;
-  if s.group_code_hash <> crypt(p_access_code,s.group_code_hash) or s.admin_code_hash <> crypt(p_admin_code,s.admin_code_hash) then raise exception 'Accès administrateur refusé'; end if;
-  if not (s.results ? p_course::text) then raise exception 'Enregistre le résultat avant de verrouiller'; end if;
-  update public.gp_state set locked=jsonb_set(coalesce(locked,'{}'::jsonb),array[p_course::text],'true'::jsonb,true),updated_at=now() where id=1;
-  return true;
-end; $$;
-
-revoke all on function public.gp_get_state(text) from public;
-revoke all on function public.gp_admin_check(text,text) from public;
-revoke all on function public.gp_save_prediction(text,text,integer,text,text,text) from public;
-revoke all on function public.gp_set_result(text,text,integer,text,text,text) from public;
-revoke all on function public.gp_lock_course(text,text,integer) from public;
-
-grant execute on function public.gp_get_state(text) to anon, authenticated;
-grant execute on function public.gp_admin_check(text,text) to anon, authenticated;
-grant execute on function public.gp_save_prediction(text,text,integer,text,text,text) to anon, authenticated;
-grant execute on function public.gp_set_result(text,text,integer,text,text,text) to anon, authenticated;
-grant execute on function public.gp_lock_course(text,text,integer) to anon, authenticated;
-
--- Pour changer les codes plus tard, réexécuter en mettant à jour les hash :
--- update public.gp_state set group_code_hash=crypt('NOUVEAU-CODE-GROUPE',gen_salt('bf')),
--- admin_code_hash=crypt('NOUVEAU-CODE-ADMIN',gen_salt('bf')) where id=1;
+revoke all on function public.gp_list_participants() from public;
+revoke all on function public.gp_create_participant(text) from public;
+revoke all on function public.gp_get_predictions(uuid) from public;
+revoke all on function public.gp_save_prediction(uuid,integer,text,text,text) from public;
+revoke all on function public.gp_get_results() from public;
+revoke all on function public.gp_get_leaderboard() from public;
+revoke all on function public.gp_admin_check(text) from public;
+revoke all on function public.gp_set_result(text,integer,text,text,text) from public;
+grant execute on function public.gp_list_participants() to anon,authenticated;
+grant execute on function public.gp_create_participant(text) to anon,authenticated;
+grant execute on function public.gp_get_predictions(uuid) to anon,authenticated;
+grant execute on function public.gp_save_prediction(uuid,integer,text,text,text) to anon,authenticated;
+grant execute on function public.gp_get_results() to anon,authenticated;
+grant execute on function public.gp_get_leaderboard() to anon,authenticated;
+grant execute on function public.gp_admin_check(text) to anon,authenticated;
+grant execute on function public.gp_set_result(text,integer,text,text,text) to anon,authenticated;
